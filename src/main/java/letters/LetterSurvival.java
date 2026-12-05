@@ -1,35 +1,3 @@
-package letters;
-
-import java.util.*;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.minecraft.block.*;
-import net.minecraft.registry.Registries;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
-import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
-import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
-import net.minecraft.util.math.BlockPos;
-
-public class LetterSurvival implements ModInitializer {
-    private final Random rng = new Random();
-    private boolean running;
-    private int duration = 60, left, spin, wait, resultHold;
-    private char letter;
-    private List<Character> choices = List.of();
-    private final ArrayDeque<Erase> jobs = new ArrayDeque<>();
-    private record Area(ServerWorld world, int x, int z) {
-        static Area of(ServerPlayerEntity p) {
-            BlockPos b = p.getBlockPos();
-            return new Area(p.getEntityWorld(), b.getX() & ~15, b.getZ() & ~15);
-        }
     }
     private static class Erase {
         final Area area; int index;
@@ -90,10 +58,23 @@ public class LetterSurvival implements ModInitializer {
     }
     private void tick(MinecraftServer s) {
         if (!jobs.isEmpty()) { eraseStep(); return; }
-        if (resultHold>0) { if(--resultHold==0 && running) roll(s); return; }
+        if (resultHold>0) {
+            if (--resultHold==0 && running) {
+                wait=(60+rng.nextInt(241))*20;
+                say(s,"Next round in " + (wait/20) + " seconds.");
+            }
+            return;
+        }
         if (!running) return;
         if (players(s).isEmpty()) return;
-        if (wait>0) { if(--wait==0) roll(s); return; }
+        if (wait>0) {
+            if (--wait==0) roll(s);
+            else if (wait%20==0) {
+                int seconds=wait/20;
+                hud(s,String.format("§aNext letter in %d:%02d",seconds/60,seconds%60));
+            }
+            return;
+        }
         if (spin>0) {
             if(spin%3==0) titleAll(s, ""+(char)('A'+rng.nextInt(26)), "Spinning...", 5);
             if(--spin==0) { letter=choices.get(rng.nextInt(choices.size())); say(s,"§eYour letter: §f"+letter); titleAll(s,""+letter,"§6Gone in "+duration+"s",25); }
